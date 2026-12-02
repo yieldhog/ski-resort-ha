@@ -11,6 +11,9 @@ on:
     - cron: "0 7 * * 1" # Mondays 07:00 UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   canary:
     name: Parse live snow-forecast.com
