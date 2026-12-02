@@ -215,18 +215,185 @@ once and cached.
 
 ## Example dashboard card
 
+A resort card built only from Home Assistant's own cards: no custom cards or
+HACS frontend add-ons. Live data from the integration for Vail:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yieldhog/ski-resort-ha/main/assets/dashboard/card-dark.png">
+    <img src="https://raw.githubusercontent.com/yieldhog/ski-resort-ha/main/assets/dashboard/card-light.png" alt="Ski Resort dashboard card for Vail: status badges, today's snow, a 5-day snowfall bar chart, the weather forecast, and terrain stats" width="420">
+  </picture>
+</p>
+
+It shows:
+
+- a **title with status badges**: *Powder day* (only on a powder day), *Resort open* (only with a lift source) and reported base depth (only with snow-forecast.com set)
+- **today at a glance**: fresh snow in the next 24h, the 5-day total and the temperature
+- a **5-day snowfall bar chart** drawn from the snow forecast's `daily` attribute; its title becomes "❄️ Powder day!" when one is forecast
+- the **weather forecast**
+- **the mountain**: vertical drop, summit, runs, lifts and the run mix by difficulty
+- a **lifts-open gauge** when a lift source is configured, and the **NWS alert** while one is in effect
+- the **trail map** at the bottom (tap it to open full size; left out of the screenshot above)
+
+Requires Home Assistant 2024.12 or newer (the heading card and its badges).
+To use it, add a **Manual** card to a dashboard and paste the YAML below, then
+replace `vail` with your resort's entity prefix. That's the device name in
+lowercase with underscores, e.g. `sensor.arapahoe_basin_runs`. Optional pieces
+whose entities don't exist simply stay hidden.
+
 ```yaml
-type: entities
-title: Vail
-entities:
-  - entity: weather.vail_weather
-  - entity: sensor.vail_fresh_snowfall_24h
-  - entity: sensor.vail_snow_depth
-  - entity: sensor.vail_snow_forecast_5_day  # state = 5-day total; `daily` attr = per-day
-  - entity: sensor.vail_lifts_open
-  - entity: binary_sensor.vail_powder_day
-  - entity: binary_sensor.vail_resort_open
-  - entity: image.vail_trail_map
+type: vertical-stack
+cards:
+  # Title with live status chips; each hides when it has nothing to show.
+  - type: heading
+    heading: Vail
+    icon: mdi:ski
+    badges:
+      - type: entity
+        entity: binary_sensor.vail_powder_day
+        show_state: true
+        color: light-blue
+        visibility:
+          - condition: state
+            entity: binary_sensor.vail_powder_day
+            state: "on"
+      - type: entity
+        entity: binary_sensor.vail_resort_open
+        show_state: true
+        color: green
+        visibility:  # only with a live lift source (Liftie / RapidAPI)
+          - condition: state
+            entity: binary_sensor.vail_resort_open
+            state: ["on", "off"]
+      - type: entity
+        entity: sensor.vail_reported_base_depth
+        name: Base
+        icon: mdi:arrow-collapse-down
+        show_name: true
+        show_state: true
+        visibility:  # only with a snow-forecast.com resort set
+          - condition: numeric_state
+            entity: sensor.vail_reported_base_depth
+            above: -1
+
+  # Today at a glance.
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.vail_fresh_snowfall_24h
+        name: Next 24h
+        icon: mdi:snowflake
+        color: light-blue
+        vertical: true
+      - type: tile
+        entity: sensor.vail_snow_forecast_5_day
+        name: Next 5 days
+        icon: mdi:weather-snowy-heavy
+        color: blue
+        vertical: true
+      - type: tile
+        entity: sensor.vail_temperature
+        name: Temperature
+        color: indigo
+        vertical: true
+
+  # Snowfall bar chart, built from the snow forecast's `daily` attribute.
+  - type: markdown
+    content: |
+      {% set e = 'sensor.vail_snow_forecast_5_day' %}
+      {% set days = state_attr(e, 'daily') or [] %}
+      {% set unit = state_attr(e, 'unit_of_measurement') %}
+      {% set top = days | map(attribute='snowfall') | reject('none') | max
+         if days else 0 %}
+      {% if is_state('binary_sensor.vail_powder_day', 'on') %}
+      ## ❄️ Powder day!
+      {% else %}
+      #### Snow forecast
+      {% endif %}
+
+      | | | |
+      |:--|:--|--:|
+      {% for d in days -%}
+      {% set v = d.get('snowfall') or 0 -%}
+      | **{{ strptime(d.get('date'), '%Y-%m-%d').strftime('%a') }}** |
+      {{- ' <font color="#4fc3f7">' ~ '█' * ((v / top * 14) | round(0, 'ceil') | int) ~ '</font>' if v and top else ' ·' }}
+      {{- ' ' }}| {{ v }} {{ unit }} |
+      {% endfor %}
+
+  - type: weather-forecast
+    entity: weather.vail
+    forecast_type: daily
+    show_current: true
+    show_forecast: true
+
+  # The mountain: OpenSkiMap terrain, bundled offline.
+  - type: heading
+    heading: The mountain
+    heading_style: subtitle
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.vail_vertical_drop
+        name: Vertical
+        icon: mdi:arrow-expand-vertical
+        color: brown
+      - type: tile
+        entity: sensor.vail_summit_elevation
+        name: Summit
+        color: brown
+      - type: tile
+        entity: sensor.vail_runs
+        name: Runs
+        color: green
+      - type: tile
+        entity: sensor.vail_lifts
+        name: Lifts
+        icon: mdi:gondola
+        color: orange
+  - type: markdown
+    content: |
+      {% set runs = state_attr('sensor.vail_runs', 'by_difficulty') or {} %}
+      🟢 **{{ runs.get('novice', 0) + runs.get('easy', 0) }}** easy &nbsp; 🟦 **{{ runs.get('intermediate', 0) }}** intermediate &nbsp; ◆ **{{ runs.get('advanced', 0) }}** advanced{% if runs.get('expert', 0) %} &nbsp; ◆◆ **{{ runs.get('expert', 0) }}** expert{% endif %}{% if runs.get('freeride', 0) %} &nbsp; 🟧 **{{ runs.get('freeride', 0) }}** freeride{% endif %}
+
+  # Live lifts — only when a lift source (Liftie / RapidAPI) is configured.
+  - type: conditional
+    conditions:
+      - condition: numeric_state
+        entity: sensor.vail_lifts_open_percentage
+        above: -1
+    card:
+      type: gauge
+      entity: sensor.vail_lifts_open_percentage
+      name: Lifts open
+      needle: true
+      severity:
+        green: 60
+        yellow: 25
+        red: 0
+
+  # NWS alerts (US) — only while one is in effect.
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.vail_weather_alert_active
+        state: "on"
+    card:
+      type: tile
+      entity: sensor.vail_weather_alert
+      icon: mdi:alert
+      color: red
+
+  # The resort's trail map (skimap.org); tap to open full size.
+  - type: picture-entity
+    entity: image.vail_trail_map
+    show_name: false
+    show_state: false
+    tap_action:
+      action: more-info
 ```
 
 ## Removing the integration
