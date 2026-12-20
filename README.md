@@ -2,6 +2,7 @@
 
 [![hacs][hacs-badge]][hacs]
 [![GitHub Release][release-badge]][releases]
+[![Downloads][downloads-badge]][releases]
 [![Hassfest][hassfest-badge]][hassfest-workflow]
 [![Tests][tests-badge]][tests-workflow]
 ![HA Version](https://img.shields.io/badge/Home%20Assistant-%3E%3D%202024.12-brightgreen)
@@ -439,6 +440,7 @@ Integration code: [MIT](LICENSE). Bundled data retains its upstream licenses
 [hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
 [releases]: https://github.com/yieldhog/ski-resort-ha/releases
 [release-badge]: https://img.shields.io/github/v/release/yieldhog/ski-resort-ha?display_name=tag&sort=semver
+[downloads-badge]: https://img.shields.io/github/downloads/yieldhog/ski-resort-ha/total?label=downloads&color=41BDF5
 [hassfest-workflow]: https://github.com/yieldhog/ski-resort-ha/actions/workflows/hassfest.yml
 [hassfest-badge]: https://github.com/yieldhog/ski-resort-ha/actions/workflows/hassfest.yml/badge.svg
 [tests-workflow]: https://github.com/yieldhog/ski-resort-ha/actions/workflows/tests.yml
