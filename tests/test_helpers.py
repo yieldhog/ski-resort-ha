@@ -10,6 +10,9 @@ from custom_components.ski_resort.helpers import (
     cm_to_display,
     condition_from_wmo,
     day_start_iso,
+    kuchera_ratio,
+    kuchera_snow_by_day,
+    kuchera_snow_next_hours,
     local_now_marker,
     m_to_depth_display,
     m_to_elev_display,
@@ -92,6 +95,43 @@ def test_parse_snow_date():
     assert parse_snow_date("25 Jan 2026") == date(2026, 1, 25)
     assert parse_snow_date("") is None
     assert parse_snow_date("junk") is None
+
+
+def test_kuchera_ratio():
+    # ~271.16K hinge (~12:1); colder rises, warmer falls toward wet snow, floor 5.
+    # (Celsius->K via +273.15 as Kuchera uses, so -2C lands at 12.01, not exactly 12.)
+    assert kuchera_ratio(-2) == pytest.approx(12.01)
+    assert kuchera_ratio(-10) == pytest.approx(20.01)
+    assert kuchera_ratio(0) == pytest.approx(8.02)
+    assert kuchera_ratio(5) == 5.0  # floored
+    assert kuchera_ratio(None) is None
+    assert kuchera_ratio(True) is None  # bool is not a temperature
+
+
+def test_kuchera_snow_next_hours():
+    times = [f"2026-01-25T{h:02d}:00" for h in range(6)]
+    snow = [1.0] * 6                      # model says snowing every hour
+    precip = [0.5] * 6                    # 0.5 mm/h liquid
+    temp = [-5.0] * 6                     # ratio 15:1 -> 0.5*15/10 = 0.75 cm/h
+    assert kuchera_snow_next_hours(times, snow, precip, temp, 6) == 4.5
+    # Rain hours (snowfall == 0) contribute nothing even with liquid.
+    assert kuchera_snow_next_hours(times, [0.0]*6, precip, temp, 6) == 0.0
+    # No temperature -> fall back to the model's snowfall sum (baseline).
+    assert kuchera_snow_next_hours(times, snow, precip, [], 6) == 6.0
+    # Snow hour with no liquid value contributes nothing.
+    assert kuchera_snow_next_hours(times, snow, [None]*6, temp, 6) == 0.0
+    assert kuchera_snow_next_hours([], [], [], [], 6) is None
+
+
+def test_kuchera_snow_by_day():
+    times = [f"2026-01-25T{h:02d}:00" for h in range(3)] + \
+            [f"2026-01-26T{h:02d}:00" for h in range(2)]
+    snow = [1.0, 1.0, 0.0, 1.0, 1.0]     # one rain hour on day 1
+    precip = [0.5, 0.5, 0.5, 0.5, 0.5]
+    temp = [-5.0] * 5                     # ratio 15 -> 0.75 cm per snow hour
+    out = kuchera_snow_by_day(times, snow, precip, temp)
+    assert out == {"2026-01-25": 1.5, "2026-01-26": 1.5}  # 2 snow hours each
+    assert kuchera_snow_by_day([], [], [], []) == {}
 
 
 def test_sum_next_hours():

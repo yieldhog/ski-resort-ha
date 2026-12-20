@@ -42,11 +42,14 @@ OPEN_METEO = {
         "wind_speed_10m": 12.0, "wind_gusts_10m": 25.0, "snowfall": 0.7,
     },
     "hourly": {
-        "time": [f"2026-01-25T{h:02d}:00" for h in range(24)],
-        "snowfall": [1.0] * 24,
-        "precipitation": [0.5] * 24,  # mm/h -> 12 mm over 24h
-        "snow_depth": [1.2] * 24,
-        "freezing_level_height": [2500.0] * 24,
+        # 48h over two local days so the per-day Kuchera snowfall is exercised.
+        "time": [f"2026-01-25T{h:02d}:00" for h in range(24)]
+        + [f"2026-01-26T{h:02d}:00" for h in range(24)],
+        "snowfall": [1.0] * 48,
+        "precipitation": [0.5] * 48,  # mm/h -> 12 mm over 24h
+        "temperature_2m": [-5.0] * 48,  # Kuchera ratio 15:1 -> 0.5mm*15/10 = 0.75cm/h
+        "snow_depth": [1.2] * 48,
+        "freezing_level_height": [2500.0] * 48,
     },
     "daily": {
         "time": ["2026-01-25", "2026-01-26"],

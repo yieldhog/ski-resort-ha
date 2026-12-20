@@ -315,6 +315,86 @@ def value_at_hour(
     return None
 
 
+# --- Snowfall from liquid + temperature (Kuchera) --------------------------
+# Open-Meteo's `snowfall` field bakes in a fixed 7:1 snow:water ratio, which
+# reads far too low for cold mountain snow (validated ~2-5x low). Instead we take
+# the model's liquid `precipitation` on hours it calls snow and apply a
+# temperature-dependent ratio (Kuchera), which lifts cold powder and leaves warm
+# wet snow roughly unchanged. Single model, hourly 2 m temperature only.
+def kuchera_ratio(temp_c: Any) -> float | None:
+    """Snow-to-liquid ratio for an air temperature in C (min 5), or None.
+
+    Kuchera: 12 + (271.16 - T_K) when at/below 271.16 K (-2 C), rising as it gets
+    colder; above that it falls by 2x toward wet snow. Floored at 5:1.
+    """
+    if not isinstance(temp_c, (int, float)) or isinstance(temp_c, bool):
+        return None
+    tk = temp_c + 273.15
+    slr = 12 + 2 * (271.16 - tk) if tk > 271.16 else 12 + (271.16 - tk)
+    return max(slr, 5.0)
+
+
+def _kuchera_hour_cm(snowfall_cm: Any, precip_mm: Any, temp_c: Any) -> float:
+    """Corrected snow (cm) for a single hour; 0 unless the model calls it snow."""
+    if not (isinstance(snowfall_cm, (int, float)) and not isinstance(snowfall_cm, bool)):
+        return 0.0
+    if snowfall_cm <= 0:  # not a snow hour (rain, or dry) -> no snow
+        return 0.0
+    ratio = kuchera_ratio(temp_c)
+    if ratio is None or not (
+        isinstance(precip_mm, (int, float)) and not isinstance(precip_mm, bool)
+    ):
+        return 0.0
+    return precip_mm * ratio / 10  # mm liquid x (cm/mm ratio) -> cm snow
+
+
+def kuchera_snow_next_hours(
+    times: list[Any],
+    snowfall: list[Any],
+    precip: list[Any],
+    temp: list[Any],
+    hours: int,
+    now: str | None = None,
+) -> float | None:
+    """Corrected snowfall (cm) over the next ``hours``, aligned like sum_next_hours.
+
+    Falls back to the model's own ``snowfall`` sum when liquid or temperature is
+    unavailable, so the sensor still reports something if a field is missing.
+    """
+    if not isinstance(snowfall, list) or not snowfall:
+        return None
+    if not (isinstance(precip, list) and precip and isinstance(temp, list) and temp):
+        return sum_next_hours(times, snowfall, hours, now)
+    start = _start_index(times, now)
+    end = start + hours
+    total = 0.0
+    seen = False
+    for s, p, t in zip(
+        snowfall[start:end], precip[start:end], temp[start:end], strict=False
+    ):
+        total += _kuchera_hour_cm(s, p, t)
+        seen = True
+    return round(total, 2) if seen else None
+
+
+def kuchera_snow_by_day(
+    times: list[Any], snowfall: list[Any], precip: list[Any], temp: list[Any]
+) -> dict[str, float]:
+    """Map each local date (``YYYY-MM-DD``) to corrected snowfall (cm)."""
+    out: dict[str, float] = {}
+    if not all(isinstance(x, list) for x in (times, snowfall, precip, temp)):
+        return out
+    for i, ts in enumerate(times):
+        if not isinstance(ts, str) or len(ts) < 10:
+            continue
+        day = ts[:10]
+        s = snowfall[i] if i < len(snowfall) else None
+        p = precip[i] if i < len(precip) else None
+        t = temp[i] if i < len(temp) else None
+        out[day] = round(out.get(day, 0.0) + _kuchera_hour_cm(s, p, t), 2)
+    return out
+
+
 # --- NWS weather alerts ----------------------------------------------------
 # NWS CAP severity/urgency vocabularies, ranked so the most significant alert
 # sorts first when several are active for one point.

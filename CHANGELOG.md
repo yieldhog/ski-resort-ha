@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. This project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-20
+
+### Changed
+- **Snowfall now uses a temperature-dependent snow:liquid ratio** instead of
+  Open-Meteo's fixed 7:1, which read 2–5× low for cold mountain snow ([#21]).
+  *Fresh snowfall (24h)* and *Snow forecast (5-day)* are computed from the
+  model's hourly liquid `precipitation` × a Kuchera ratio (from 2 m
+  temperature) on the hours the model calls snow — lifting cold powder totals
+  while leaving warm, wet snow about the same. Validated across 4 winters /
+  ~4,600 station-days (NOAA observations): overall snowfall capture rises from
+  ~33% to ~84% and ≥10 cm-day detection from ~17% to ~42%. It adds one hourly
+  field (`temperature_2m`) to the existing single Open-Meteo call — no extra API
+  cost, no new config. Known tilt: reads slightly high in maritime ranges
+  (Sierra/Cascades) and still conservative in cold-continental ones
+  (Colorado/N. Rockies). The validation harness lives in `tools/`. Thanks
+  @sNNNeaker and @pscholz-g for the Kuchera template and test cases.
+
+[#21]: https://github.com/yieldhog/ski-resort-ha/issues/21
+
 ## [1.4.4] - 2026-11-14
 
 ### Changed
