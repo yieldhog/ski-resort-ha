@@ -74,6 +74,8 @@ from .helpers import (
     alert_rank,
     cm_to_display,
     condition_from_wmo,
+    kuchera_snow_by_day,
+    kuchera_snow_next_hours,
     local_now_marker,
     parse_snow_date,
     point_in_geometry,
@@ -250,9 +252,15 @@ class SkiResortDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # arrays start at 00:00 today, so an unaligned read would total "today so
         # far" and snapshot midnight instead of now.
         times = hourly.get("time") or []
+        snow_h = hourly.get("snowfall") or []
+        precip_h = hourly.get("precipitation") or []
+        temp_h = hourly.get("temperature_2m") or []
         now = local_now_marker(dt_util.utcnow(), raw.get("utc_offset_seconds"))
-        fresh = sum_next_hours(times, hourly.get("snowfall") or [], 24, now)
-        precip = sum_next_hours(times, hourly.get("precipitation") or [], 24, now)
+        # Snowfall is liquid precipitation x a temperature-dependent ratio, not
+        # Open-Meteo's fixed-7:1 snowfall field (which reads 2-5x low in cold snow).
+        fresh = kuchera_snow_next_hours(times, snow_h, precip_h, temp_h, 24, now)
+        snow_by_day = kuchera_snow_by_day(times, snow_h, precip_h, temp_h)
+        precip = sum_next_hours(times, precip_h, 24, now)
         depth = value_at_hour(times, hourly.get("snow_depth") or [], now)
         freezing = value_at_hour(times, hourly.get("freezing_level_height") or [], now)
 
@@ -267,14 +275,22 @@ class SkiResortDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             WX_PRECIP: precip,  # mm liquid, next 24h
             WX_SNOW_DEPTH: depth,  # metres
             WX_FREEZING_LEVEL: freezing,  # metres
-            WX_DAILY: self._shape_daily(daily),
+            WX_DAILY: self._shape_daily(daily, snow_by_day),
             "raw": raw,
         }
 
     @staticmethod
-    def _shape_daily(daily: dict[str, Any]) -> list[dict[str, Any]]:
-        """Build a per-day forecast list (SI units + snowfall_cm)."""
+    def _shape_daily(
+        daily: dict[str, Any], snow_by_day: dict[str, float] | None = None
+    ) -> list[dict[str, Any]]:
+        """Build a per-day forecast list (SI units + snowfall_cm).
+
+        ``snowfall_cm`` is the Kuchera-corrected daily total (from hourly liquid +
+        temperature); it falls back to Open-Meteo's ``snowfall_sum`` for any day
+        the hourly window doesn't cover.
+        """
         times = daily.get("time") or []
+        by_day = snow_by_day or {}
 
         def at(key: str, i: int) -> Any:
             seq = daily.get(key) or []
@@ -290,7 +306,7 @@ class SkiResortDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "apparent_temperature_low": at("apparent_temperature_min", i),
                 "wind_speed": at("wind_speed_10m_max", i),
                 "precipitation": at("precipitation_sum", i),
-                "snowfall_cm": at("snowfall_sum", i),
+                "snowfall_cm": by_day.get(day, at("snowfall_sum", i)),
             }
             for i, day in enumerate(times)
         ]

@@ -91,7 +91,7 @@ async def test_feels_like_sensor(hass: HomeAssistant):
 
 async def test_snow_and_terrain_sensors_imperial(hass: HomeAssistant):
     entry, _ = await setup_area(hass)  # default imperial
-    assert _state(hass, entry, "fresh_snow").state == "9.4"  # 24cm -> in
+    assert _state(hass, entry, "fresh_snow").state == "7.1"  # 18cm Kuchera -> in
     assert _state(hass, entry, "freezing_level").state == "8202"  # 2500m -> ft
     assert _state(hass, entry, "lift_count").state == "32"
     assert _state(hass, entry, "run_count").state == "241"
@@ -104,7 +104,7 @@ async def test_snow_and_terrain_sensors_imperial(hass: HomeAssistant):
 async def test_metric_units(hass: HomeAssistant):
     entry, _ = await setup_area(hass, options={CONF_UNITS: UNIT_METRIC})
     fresh = _state(hass, entry, "fresh_snow")
-    assert fresh.state == "24.0"
+    assert fresh.state == "18.0"  # 0.75cm/h Kuchera x 24h
     assert fresh.attributes["unit_of_measurement"] == "cm"
 
 
@@ -125,22 +125,22 @@ async def test_precipitation_sensor(hass: HomeAssistant):
 
 async def test_snow_forecast_sensor(hass: HomeAssistant):
     """5-day snow forecast: state is the total, `daily` carries each day."""
-    entry, _ = await setup_area(hass)  # imperial; daily snowfall_sum [12.0, 3.0] cm
+    entry, _ = await setup_area(hass)  # imperial; Kuchera -> 18 cm/day snow
     snow = _state(hass, entry, "snow_forecast")
-    assert snow.state == "5.9"  # (4.7 + 1.2) in
+    assert snow.state == "14.2"  # (7.1 + 7.1) in
     daily = snow.attributes["daily"]
     assert daily == [
-        # snowfall 12/3 cm -> in; precipitation 8/2 mm -> in
-        {"date": "2026-01-25", "snowfall": 4.7, "precipitation": 0.31},
-        {"date": "2026-01-26", "snowfall": 1.2, "precipitation": 0.08},
+        # Kuchera snowfall 18 cm/day -> in; precipitation 8/2 mm -> in
+        {"date": "2026-01-25", "snowfall": 7.1, "precipitation": 0.31},
+        {"date": "2026-01-26", "snowfall": 7.1, "precipitation": 0.08},
     ]
 
 
 async def test_snow_forecast_sensor_metric(hass: HomeAssistant):
     entry, _ = await setup_area(hass, options={CONF_UNITS: UNIT_METRIC})
     snow = _state(hass, entry, "snow_forecast")
-    assert snow.state == "15.0"  # 12 + 3 cm
-    assert snow.attributes["daily"][0]["snowfall"] == 12.0
+    assert snow.state == "36.0"  # 18 + 18 cm (Kuchera)
+    assert snow.attributes["daily"][0]["snowfall"] == 18.0
     assert snow.attributes["daily"][0]["precipitation"] == 8.0  # mm, metric
     assert snow.attributes["unit_of_measurement"] == "cm"
 

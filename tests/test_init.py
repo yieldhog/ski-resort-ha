@@ -24,7 +24,7 @@ async def test_setup_weather(hass: HomeAssistant):
     entry, mocks = await setup_area(hass)
     assert entry.state is ConfigEntryState.LOADED
     weather = entry.runtime_data.data[DATA_WEATHER]
-    assert weather[WX_FRESH_SNOW] == 24.0  # 24 * 1.0 cm
+    assert weather[WX_FRESH_SNOW] == 18.01  # Kuchera: 0.5mm * 15.01 /10 * 24h
     assert weather[WX_SNOW_DEPTH] == 1.2  # metres
     assert entry.runtime_data.data[DATA_LIFTS] is None
     mocks["liftie"].assert_not_called()
