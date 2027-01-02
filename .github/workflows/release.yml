@@ -34,7 +34,7 @@ jobs:
           cd custom_components/ski_resort
           zip -r ski_resort.zip . -x '*__pycache__*' '*.pyc'
       - name: Attach the zip to the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: custom_components/ski_resort/ski_resort.zip
